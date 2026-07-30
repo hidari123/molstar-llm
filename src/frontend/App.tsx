@@ -87,7 +87,6 @@ export default function App() {
       try {
         const spec = DefaultPluginSpec();
         spec.config = [
-          [PluginConfig.General.InitialRadius, 10],
           [PluginConfig.General.Transparency, 'wboit'],
         ];
         spec.customFormats = [

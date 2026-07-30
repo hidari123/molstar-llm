@@ -20,9 +20,9 @@ export function makeLociGetter(selection: string | Record<string, unknown>): Loc
 function makeLociGetterFromString(expr: string): LociGetter {
   const expression = parseShorthand(expr);
   if (!expression) {
-    // Try raw mol-script
+    // Try raw mol-script: Script is a function, not a class
     return async (structure) => {
-      const script = new Script(expr, 'mol-script');
+      const script = Script(expr, 'mol-script');
       return Script.toLoci(script, structure);
     };
   }

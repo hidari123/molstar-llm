@@ -1,7 +1,7 @@
 // State query: serialize current Mol* state to JSON
 
 import type { PluginContext } from 'molstar/lib/mol-plugin/context';
-import { Color } from 'molstar/lib/mol-util/color';
+import { Color } from 'molstar/lib/mol-util/color/color';
 import { colorToString } from './color-utils';
 import type { MolStarState, StructureState, ComponentState, RepresentationState } from '../shared/types';
 
@@ -21,9 +21,17 @@ export function getMolStarState(plugin: PluginContext): MolStarState {
         };
       });
 
+      // StructureComponent params have `type` (not `selector`), which is a mapped param
+      const componentParams = c.cell.transform.params as any;
+      const selectorStr = componentParams?.type?.name
+        ? (componentParams.type.name === 'static'
+            ? componentParams.type.params as string
+            : componentParams.type.name)
+        : 'all';
+
       return {
         label: c.cell.obj?.label ?? 'unknown',
-        selector: c.cell.transform.params?.selector ?? 'all',
+        selector: selectorStr,
         isHidden: c.cell.state.isHidden ?? false,
         representations: reprs,
       };
@@ -44,7 +52,7 @@ export function getMolStarState(plugin: PluginContext): MolStarState {
       position: camera ? Array.from(camera.position) as unknown as number[] : [0, 0, 100],
       target: camera ? Array.from(camera.target) as unknown as number[] : [0, 0, 0],
       up: camera ? Array.from(camera.up) as unknown as number[] : [0, 1, 0],
-      mode: camera?.mode ?? 'perspective',
+      mode: 'perspective', // Camera.Snapshot has mode, but Camera object doesn't expose it directly
     },
     canvas: {
       backgroundColor: bgColor !== undefined ? colorToString(bgColor as Color) : '#FCFBF9',

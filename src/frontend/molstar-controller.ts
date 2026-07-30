@@ -164,7 +164,7 @@ export class MolStarController {
         { file: Asset.File(file), isBinary },
         { state: { isGhost: true } }
       );
-      const trajectory = await this.plugin.builders.structure.parseTrajectory(dataRef, format);
+      const trajectory = await this.plugin.builders.structure.parseTrajectory(dataRef, format as any);
 
       // Apply preset
       const PRESET_IDS: Record<string, string> = {
@@ -180,7 +180,7 @@ export class MolStarController {
       await this.plugin.builders.structure.hierarchy.applyPreset(trajectory, 'default', {
         structure: undefined,
         showUnitcell: false,
-        representationPreset: presetId,
+        representationPreset: presetId as any,
         representationPresetParams: {},
       });
 

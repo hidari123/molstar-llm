@@ -67,7 +67,7 @@ export async function handleLoadStructure(plugin: PluginContext, op: Operation):
 
     // Download and parse
     const data = await plugin.builders.data.download({ url: Asset.Url(url), isBinary: false }, { state: { isGhost: true } });
-    const trajectory = await plugin.builders.structure.parseTrajectory(data, format);
+    const trajectory = await plugin.builders.structure.parseTrajectory(data, format as any);
 
     // Apply hierarchy preset (creates structure + components + representations)
     const presetId = PRESET_IDS[(preset as string) || 'auto'] || PRESET_IDS['auto'];
@@ -75,7 +75,7 @@ export async function handleLoadStructure(plugin: PluginContext, op: Operation):
     await plugin.builders.structure.hierarchy.applyPreset(trajectory, 'default', {
       structure: undefined,
       showUnitcell: false,
-      representationPreset: presetId,
+      representationPreset: presetId as any,
       representationPresetParams: {},
     });
 
@@ -95,7 +95,7 @@ export async function handleApplyPreset(plugin: PluginContext, op: Operation): P
   const presetId = PRESET_IDS[preset as string] || PRESET_IDS['auto'];
 
   try {
-    await plugin.managers.structure.component.applyPreset(structures, presetId);
+    await plugin.managers.structure.component.applyPreset(structures, presetId as any);
     return { action: 'apply_preset', success: true, applied: structures.length };
   } catch (e) {
     return { action: 'apply_preset', success: false, message: (e as Error).message };

@@ -1,7 +1,7 @@
 // Measurement command handlers
 
 import type { PluginContext } from 'molstar/lib/mol-plugin/context';
-import { StructureElement, StructureProperties } from 'molstar/lib/mol-model/structure';
+import { StructureElement } from 'molstar/lib/mol-model/structure';
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra/3d/vec3';
 import type { Operation, OperationResult } from '../../shared/types';
 import { makeLociGetter, isLociEmpty } from '../selectors';
@@ -26,16 +26,20 @@ async function getLociFromSelection(plugin: PluginContext, selection: string | R
 // Get the center (centroid) of a Loci
 function getLociCenter(loci: StructureElement.Loci): [number, number, number] | null {
   try {
-    const structure = loci.structure;
+    const elements = loci.elements;
     let sum = Vec3.zero();
     let count = 0;
-    for (const unit of loci.units) {
-      const elements = unit.elements;
+    for (const e of elements) {
+      const unit = e.unit;
+      const indices = e.indices;
       const conformation = unit.conformation;
-      for (let i = 0; i < elements.length; i++) {
-        const x = conformation.x(elements[i]);
-        const y = conformation.y(elements[i]);
-        const z = conformation.z(elements[i]);
+      // Iterate over indices using OrderedSet
+      const { OrderedSet } = require('molstar/lib/mol-data/int');
+      for (let i = 0; i < OrderedSet.size(indices); i++) {
+        const idx = OrderedSet.getAt(indices, i);
+        const x = conformation.x(idx);
+        const y = conformation.y(idx);
+        const z = conformation.z(idx);
         sum[0] += x; sum[1] += y; sum[2] += z;
         count++;
       }
@@ -55,7 +59,8 @@ function distance(a: [number, number, number], b: [number, number, number]): num
 }
 
 export async function handleMeasureDistance(plugin: PluginContext, op: Operation): Promise<OperationResult> {
-  const { selection, selection2 } = op;
+  const selection = op.selection as string | Record<string, unknown>;
+  const selection2 = op.selection2 as string | Record<string, unknown>;
   if (!selection || !selection2) return { action: 'measure_distance', success: false, message: 'selection and selection2 are required' };
 
   const loci1 = await getLociFromSelection(plugin, selection);
@@ -82,7 +87,9 @@ export async function handleMeasureDistance(plugin: PluginContext, op: Operation
 }
 
 export async function handleMeasureAngle(plugin: PluginContext, op: Operation): Promise<OperationResult> {
-  const { selection, selection2, selection3 } = op;
+  const selection = op.selection as string | Record<string, unknown>;
+  const selection2 = op.selection2 as string | Record<string, unknown>;
+  const selection3 = op.selection3 as string | Record<string, unknown>;
   if (!selection || !selection2 || !selection3) return { action: 'measure_angle', success: false, message: 'selection, selection2, selection3 are required' };
 
   const loci1 = await getLociFromSelection(plugin, selection);
@@ -96,8 +103,8 @@ export async function handleMeasureAngle(plugin: PluginContext, op: Operation): 
   const c3 = getLociCenter(loci3);
   let angleStr = '';
   if (c1 && c2 && c3) {
-    const v1 = Vec3.sub(Vec3.zero(), c1, c2);
-    const v2 = Vec3.sub(Vec3.zero(), c3, c2);
+    const v1 = Vec3.sub(Vec3.zero(), Vec3.create(c1[0], c1[1], c1[2]), Vec3.create(c2[0], c2[1], c2[2]));
+    const v2 = Vec3.sub(Vec3.zero(), Vec3.create(c3[0], c3[1], c3[2]), Vec3.create(c2[0], c2[1], c2[2]));
     const dot = Vec3.dot(v1, v2);
     const mag = Vec3.magnitude(v1) * Vec3.magnitude(v2);
     if (mag > 0) {
@@ -115,7 +122,10 @@ export async function handleMeasureAngle(plugin: PluginContext, op: Operation): 
 }
 
 export async function handleMeasureDihedral(plugin: PluginContext, op: Operation): Promise<OperationResult> {
-  const { selection, selection2, selection3, selection4 } = op;
+  const selection = op.selection as string | Record<string, unknown>;
+  const selection2 = op.selection2 as string | Record<string, unknown>;
+  const selection3 = op.selection3 as string | Record<string, unknown>;
+  const selection4 = op.selection4 as string | Record<string, unknown>;
   if (!selection || !selection2 || !selection3 || !selection4) return { action: 'measure_dihedral', success: false, message: 'selection, selection2, selection3, selection4 are required' };
 
   const loci1 = await getLociFromSelection(plugin, selection);
@@ -134,8 +144,23 @@ export async function handleMeasureDihedral(plugin: PluginContext, op: Operation
 
 export async function handleClearMeasurements(plugin: PluginContext, op: Operation): Promise<OperationResult> {
   try {
-    plugin.managers.structure.measurement.clear();
-    return { action: 'clear_measurements', success: true };
+    // No clear() method on StructureMeasurementManager; remove the measurement group node
+    const { StateSelection } = await import('molstar/lib/mol-state');
+    const update = plugin.state.data.build();
+    const cells = plugin.state.data.select(StateSelection.Generators.ofTransformer(
+      (await import('molstar/lib/mol-plugin-state/transforms')).StateTransforms.Representation.StructureSelectionsDistance3D
+    ));
+    // Also try to remove labels, angles, dihedrals — they all live under the measurement group
+    const groupCells = plugin.state.data.select(StateSelection.Generators.ofTransformer(
+      (await import('molstar/lib/mol-plugin-state/transforms')).StateTransforms.Representation.StructureSelectionsLabel3D
+    ));
+    let removed = 0;
+    for (const cell of [...cells, ...groupCells]) {
+      update.delete(cell.transform.ref);
+      removed++;
+    }
+    if (removed > 0) await update.commit();
+    return { action: 'clear_measurements', success: true, applied: removed };
   } catch (e) {
     return { action: 'clear_measurements', success: false, message: (e as Error).message };
   }

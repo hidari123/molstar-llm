@@ -1,8 +1,8 @@
 // Color name → Color value mapping
 // Mol* uses numeric Color type (0xRRGGBB)
 
-import { Color, ColorNames } from 'molstar/lib/mol-util/color';
-import { ColorNames as MolColorNames } from 'molstar/lib/mol-util/color/names';
+import { Color } from 'molstar/lib/mol-util/color/color';
+import { ColorNames } from 'molstar/lib/mol-util/color/names';
 
 export function parseColor(input: string): Color {
   if (!input) throw new Error('Color is required');
@@ -25,7 +25,7 @@ export function parseColor(input: string): Color {
   }
 
   // Named color
-  const named = (MolColorNames as Record<string, Color>)[lower];
+  const named = (ColorNames as Record<string, Color>)[lower];
   if (named !== undefined) return named;
 
   throw new Error(`Unknown color: ${input}. Use hex (#FF0000) or named color (red, blue, ...)`);
@@ -39,5 +39,5 @@ export function colorToString(color: Color): string {
 }
 
 export function listColorNames(): string[] {
-  return Object.keys(MolColorNames);
+  return Object.keys(ColorNames);
 }

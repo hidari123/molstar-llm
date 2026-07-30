@@ -5,8 +5,6 @@ import { StructureElement } from 'molstar/lib/mol-model/structure';
 import type { Operation, OperationResult } from '../../shared/types';
 import { makeLociGetter, isLociEmpty } from '../selectors';
 import { getStructures } from './helpers';
-import { Color } from 'molstar/lib/mol-util/color';
-import { parseColor } from '../color-utils';
 
 export async function handleAddLabel(plugin: PluginContext, op: Operation): Promise<OperationResult> {
   const { selection, text, size, color, background } = op;
@@ -16,7 +14,7 @@ export async function handleAddLabel(plugin: PluginContext, op: Operation): Prom
   const structures = getStructures(plugin);
   if (structures.length === 0) return { action: 'add_label', success: false, message: 'No structures loaded' };
 
-  const lociGetter = makeLociGetter(selection);
+  const lociGetter = makeLociGetter(selection as string | Record<string, unknown>);
 
   for (const s of structures) {
     const structure = s.cell.obj?.data;
@@ -25,16 +23,23 @@ export async function handleAddLabel(plugin: PluginContext, op: Operation): Prom
       const loci = await lociGetter(structure);
       if (isLociEmpty(loci)) continue;
 
-      // Use the measurement manager to add a label (simplified approach)
-      // Mol* has CustomLabelRepresentationProvider for more advanced labels
-      const labelParams = {
-        text: text as string,
-        size: (size as number) || 1,
-        color: color ? parseColor(color as string) : Color(0x000000),
-        background: background ? parseColor(background as string) : undefined,
+      // addLabel accepts options with visualParams; text is passed via customText option or visualParams
+      const options: any = {
+        customText: text as string,
       };
+      if (color || background || size) {
+        const { Color } = await import('molstar/lib/mol-util/color/color');
+        const { parseColor } = await import('../color-utils');
+        options.visualParams = {};
+        if (color) options.visualParams.textColor = parseColor(color as string);
+        if (background) {
+          options.visualParams.background = true;
+          options.visualParams.backgroundColor = parseColor(background as string);
+        }
+        if (size) options.visualParams.textSize = size as number;
+      }
 
-      await plugin.managers.structure.measurement.addLabel(loci as StructureElement.Loci, labelParams);
+      await plugin.managers.structure.measurement.addLabel(loci as StructureElement.Loci, options);
       return { action: 'add_label', success: true, applied: 1 };
     } catch (e) {
       return { action: 'add_label', success: false, message: (e as Error).message };
@@ -46,8 +51,20 @@ export async function handleAddLabel(plugin: PluginContext, op: Operation): Prom
 
 export async function handleRemoveLabel(plugin: PluginContext, op: Operation): Promise<OperationResult> {
   try {
-    plugin.managers.structure.measurement.clear();
-    return { action: 'remove_label', success: true };
+    // No clear() method; remove label nodes via state tree
+    const { StateSelection } = await import('molstar/lib/mol-state');
+    const { StateTransforms } = await import('molstar/lib/mol-plugin-state/transforms');
+    const update = plugin.state.data.build();
+    const cells = plugin.state.data.select(
+      StateSelection.Generators.ofTransformer(StateTransforms.Representation.StructureSelectionsLabel3D)
+    );
+    let removed = 0;
+    for (const cell of cells) {
+      update.delete(cell.transform.ref);
+      removed++;
+    }
+    if (removed > 0) await update.commit();
+    return { action: 'remove_label', success: true, applied: removed };
   } catch (e) {
     return { action: 'remove_label', success: false, message: (e as Error).message };
   }

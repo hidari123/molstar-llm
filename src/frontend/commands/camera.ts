@@ -37,13 +37,15 @@ export async function handleFocus(plugin: PluginContext, op: Operation): Promise
     const structure = s.cell.obj?.data;
     if (!structure?.units) continue;
     const seen = new Set<string>();
-    structure.units.forEach(unit => {
+    for (const unit of structure.units) {
       try {
+        // chainIndex only exists on Atomic units
+        if (unit.kind !== 0) continue; // 0 = Kind.Atomic
         const ci = unit.chainIndex[0];
         const chainId = unit.model.atomicHierarchy.chains.auth_asym_id.value(ci);
         if (!seen.has(chainId)) { seen.add(chainId); availableChains.push(chainId); }
       } catch {}
-    });
+    }
   }
   const chainInfo = availableChains.length > 0 ? ` Available chains: ${availableChains.join(', ')}` : '';
   return { action: 'focus', success: false, message: `Selection "${selection}" matched no atoms.${chainInfo}` };
